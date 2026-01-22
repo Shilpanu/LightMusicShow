@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Light Show</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            min-height: 100vh;
+            background: #000;
+            font-family: 'Arial Black', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+        
+        .stage {
+            width: 90%;
+            max-width: 800px;
+            height: 400px;
+            background: #111;
+            border-radius: 20px;
+            position: relative;
+            margin: 30px 0;
+            overflow: hidden;
+            border: 2px solid #333;
+        }
+        
+        .light-grid {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            gap: 20px;
+            padding: 40px;
+            height: 100%;
+        }
+        
+        .stage-light {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: #222;
+            cursor: pointer;
+            position: relative;
+            transition: all 0.1s;
+        }
+        
+        .stage-light.on {
+            box-shadow: 0 0 30px currentColor;
+        }
+        
+        .control-panel {
+            background: rgba(255,255,255,0.1);
+            padding: 20px;
+            border-radius: 15px;
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        
+        button {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        .rainbow { background: linear-gradient(45deg, red, orange, yellow, green, blue, indigo, violet); color: white; }
+        .strobe { background: #fff; color: #000; }
+        .wave { background: linear-gradient(45deg, #00bcd4, #2196f3); color: white; }
+        .disco { background: linear-gradient(45deg, #ff4081, #7c4dff); color: white; }
+        .music { background: linear-gradient(45deg, #4caf50, #8bc34a); color: white; }
+        
+        .visualizer {
+            width: 100%;
+            height: 100px;
+            background: rgba(0,0,0,0.5);
+            border-radius: 10px;
+            margin-top: 20px;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            gap: 2px;
+            padding: 10px;
+        }
+        
+        .bar {
+            width: 10px;
+            background: #00ff00;
+            border-radius: 5px 5px 0 0;
+            transition: height 0.05s;
+        }
+        
+        h1 {
+            color: white;
+            text-shadow: 0 0 10px #ff00ff, 0 0 20px #ff00ff;
+            margin-bottom: 20px;
+        }
+        
+        .status {
+            color: white;
+            margin-top: 20px;
+            font-size: 18px;
+        }
+        
+        .color-picker {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+        
+        .color {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid white;
+        }
+    </style>
+</head>
+<body>
+    <h1>🎵 LIGHT SHOW 🎵</h1>
+    
+    <div class="stage">
+        <div class="light-grid" id="lightGrid"></div>
+    </div>
+    
+    <div class="control-panel">
+        <button class="rainbow" onclick="startRainbow()">Rainbow</button>
+        <button class="strobe" onclick="startStrobe()">Strobe</button>
+        <button class="wave" onclick="startWave()">Wave</button>
+        <button class="disco" onclick="startDisco()">Disco</button>
+        <button class="music" onclick="toggleMusic()">🎵 Music</button>
+        <button onclick="clearLights()" style="background: #f44336; color: white;">Clear</button>
+    </div>
+    
+    <div class="color-picker">
+        <div class="color" style="background: #ff0000;" onclick="setColor('#ff0000')"></div>
+        <div class="color" style="background: #00ff00;" onclick="setColor('#00ff00')"></div>
+        <div class="color" style="background: #0000ff;" onclick="setColor('#0000ff')"></div>
+        <div class="color" style="background: #ffff00;" onclick="setColor('#ffff00')"></div>
+        <div class="color" style="background: #ff00ff;" onclick="setColor('#ff00ff')"></div>
+        <div class="color" style="background: #00ffff;" onclick="setColor('#00ffff')"></div>
+        <div class="color" style="background: #ffffff;" onclick="setColor('#ffffff')"></div>
+    </div>
+    
+    <div class="visualizer" id="visualizer"></div>
+    
+    <div class="status">
+        Mode: <span id="mode">Manual</span> | 
+        Active Lights: <span id="active-lights">0</span>
+    </div>
+
+    <script>
+        const lights = [];
+        let currentMode = 'manual';
+        let currentColor = '#ffffff';
+        let audioContext;
+        let analyser;
+        let animationId;
+        
+        // Create light grid
+        const lightGrid = document.getElementById('lightGrid');
+        for (let i = 0; i < 48; i++) {
+            const light = document.createElement('div');
+            light.className = 'stage-light';
+            light.onclick = () => toggleLight(i);
+            lightGrid.appendChild(light);
+            lights.push({ on: false, element: light });
+        }
+        
+        // Create audio visualizer bars
+        const visualizer = document.getElementById('visualizer');
+        for (let i = 0; i < 40; i++) {
+            const bar = document.createElement('div');
+            bar.className = 'bar';
+            bar.style.height = '10px';
+            visualizer.appendChild(bar);
+        }
+        
+        function toggleLight(index) {
+            const light = lights[index];
+            light.on = !light.on;
+            
+            if (light.on) {
+                light.element.classList.add('on');
+                light.element.style.background = currentColor;
+                light.element.style.color = currentColor;
+            } else {
+                light.element.classList.remove('on');
+                light.element.style.background = '#222';
+            }
+            
+            updateStatus();
+        }
+        
+        function setColor(color) {
+            currentColor = color;
+            // Update all active lights
+            lights.forEach(light => {
+                if (light.on) {
+                    light.element.style.background = color;
+                    light.element.style.color = color;
+                }
+            });
+        }
+        
+        function startRainbow() {
+            currentMode = 'rainbow';
+            document.getElementById('mode').textContent = 'Rainbow';
+            clearInterval(animationId);
+            
+            let hue = 0;
+            animationId = setInterval(() => {
+                lights.forEach((light, index) => {
+                    const color = `hsl(${(hue + index * 10) % 360}, 100%, 50%)`;
+                    light.element.style.background = color;
+                    light.element.style.color = color;
+                    light.element.classList.add('on');
+                    light.on = true;
+                });
+                hue += 5;
+                updateStatus();
+            }, 100);
+        }
+        
+        function startStrobe() {
+            currentMode = 'strobe';
+            document.getElementById('mode').textContent = 'Strobe';
+            clearInterval(animationId);
+            
+            let on = true;
+            animationId = setInterval(() => {
+                lights.forEach(light => {
+                    if (on) {
+                        light.element.style.background = '#ffffff';
+                        light.element.style.color = '#ffffff';
+                        light.element.classList.add('on');
+                        light.on = true;
+                    } else {
+                        light.element.style.background = '#222';
+                        light.element.classList.remove('on');
+                        light.on = false;
+                    }
+                });
+                on = !on;
+                updateStatus();
+            }, 100);
+        }
+        
+        function startWave() {
+            currentMode = 'wave';
+            document.getElementById('mode').textContent = 'Wave';
+            clearInterval(animationId);
+            
+            let offset = 0;
+            animationId = setInterval(() => {
+                lights.forEach((light, index) => {
+                    const intensity = Math.sin((index + offset) * 0.3) * 0.5 + 0.5;
+                    const color = `rgb(${Math.floor(255 * intensity)}, 100, ${Math.floor(200 * intensity)})`;
+                    light.element.style.background = color;
+                    light.element.style.color = color;
+                    light.element.classList.add('on');
+                    light.on = true;
+                });
+                offset += 0.5;
+                updateStatus();
+            }, 100);
+        }
+        
+        function startDisco() {
+            currentMode = 'disco';
+            document.getElementById('mode').textContent = 'Disco';
+            clearInterval(animationId);
+            
+            animationId = setInterval(() => {
+                lights.forEach(light => {
+                    const color = `rgb(${Math.random() * 255}, ${Math.random() * 255}, ${Math.random() * 255})`;
+                    light.element.style.background = color;
+                    light.element.style.color = color;
+                    light.element.classList.add('on');
+                    light.on = true;
+                });
+                updateStatus();
+            }, 200);
+        }
+        
+        function clearLights() {
+            currentMode = 'manual';
+            document.getElementById('mode').textContent = 'Manual';
+            clearInterval(animationId);
+            
+            lights.forEach(light => {
+                light.element.classList.remove('on');
+                light.element.style.background = '#222';
+                light.on = false;
+            });
+            updateStatus();
+        }
+        
+        function toggleMusic() {
+            if (!audioContext) {
+                // Create audio context for visualization
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                analyser = audioContext.createAnalyser();
+                
+                // Create dummy audio for visualization
+                const oscillator = audioContext.createOscillator();
+                oscillator.connect(analyser);
+                analyser.connect(audioContext.destination);
+                oscillator.start();
+                
+                // Update visualizer
+                updateVisualizer();
+            } else {
+                audioContext.close();
+                audioContext = null;
+            }
+        }
+        
+        function updateVisualizer() {
+            if (!analyser) return;
+            
+            const bufferLength = analyser.frequencyBinCount;
+            const dataArray = new Uint8Array(bufferLength);
+            analyser.getByteFrequencyData(dataArray);
+            
+            const bars = document.querySelectorAll('.bar');
+            bars.forEach((bar, i) => {
+                const value = dataArray[i % bufferLength] || 10;
+                bar.style.height = value + 'px';
+                bar.style.background = `rgb(${value}, 255, ${value})`;
+            });
+            
+            requestAnimationFrame(updateVisualizer);
+        }
+        
+        function updateStatus() {
+            const activeLights = lights.filter(light => light.on).length;
+            document.getElementById('active-lights').textContent = activeLights;
+        }
+        
+        // Initialize
+        updateStatus();
+    </script>
+</body>
+</html>
